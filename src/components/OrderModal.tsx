@@ -83,6 +83,7 @@ export default function OrderModal({
     delivery: { ...EMPTY_DELIVERY },
   });
   const [salesEmail, setSalesEmail] = useState("");
+  const [urgent, setUrgent] = useState(false);
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -171,6 +172,7 @@ export default function OrderModal({
           deliveryAddress,
           orderLines,
           salesEmail: isAdmin && salesEmail.trim() ? salesEmail.trim() : undefined,
+          urgent: isAdmin && urgent ? true : undefined,
           isAdmin: isAdmin || false,
           subtotal,
           shipping,
@@ -455,6 +457,15 @@ export default function OrderModal({
                   <option key={email} value={email}>{email}</option>
                 ))}
               </select>
+              <label className="flex items-center gap-2 mt-3 text-sm cursor-pointer" style={{ color: "#2d2020" }}>
+                <input
+                  type="checkbox"
+                  checked={urgent}
+                  onChange={(e) => setUrgent(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[#bf7585]"
+                />
+                <span className={urgent ? "font-semibold" : ""}>🚨 Commande urgente</span>
+              </label>
             </div>
           )}
 

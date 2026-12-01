@@ -45,6 +45,7 @@ interface OrderPayload {
   totalTTC?: number;
   christmasOffer?: 1 | 2;
   nightCareOffer?: boolean;
+  urgent?: boolean;
   lang: "fr" | "de";
 }
 
@@ -367,10 +368,12 @@ export async function POST(req: NextRequest) {
   }
 
   const html = buildHtml(payload);
-  const subject =
+  // Urgent flag only on the internal email, never on the customer confirmation
+  const subject = (payload.urgent ? "🚨 URGENT — " : "") + (
     lang === "de"
       ? `Bestellung — ${contact.firstName} ${contact.lastName}${contact.company ? " — " + contact.company : ""}`
-      : `Bon de commande — ${contact.firstName} ${contact.lastName}${contact.company ? " — " + contact.company : ""}`;
+      : `Bon de commande — ${contact.firstName} ${contact.lastName}${contact.company ? " — " + contact.company : ""}`
+  );
 
   let resendRes: Response;
   try {
