@@ -369,11 +369,9 @@ export async function POST(req: NextRequest) {
 
   const html = buildHtml(payload);
   // Urgent flag only on the internal email, never on the customer confirmation
-  const subject = (payload.urgent ? "🚨 URGENT — " : "") + (
-    lang === "de"
-      ? `Bestellung — ${contact.firstName} ${contact.lastName}${contact.company ? " — " + contact.company : ""}`
-      : `Bon de commande — ${contact.firstName} ${contact.lastName}${contact.company ? " — " + contact.company : ""}`
-  );
+  // Company is optional in admin mode: fall back to the contact name
+  const orderFrom = contact.company.trim() || `${contact.firstName} ${contact.lastName}`.trim();
+  const subject = (payload.urgent ? "🚨 URGENT — " : "") + `${lang === "de" ? "Bestellung" : "Commande"} — ${orderFrom}`;
 
   let resendRes: Response;
   try {
