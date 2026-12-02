@@ -83,9 +83,9 @@ const fmtRow = (d: Date) => {
 
 function weekKpis(s: ReturnType<typeof stats>) {
   const cell = (label: string, value: string, last = false) => `
-    <td width="33%" valign="top" style="padding:18px 16px;${last ? "" : `border-right:1px solid ${LINE};`}${F}">
+    <td class="kc" width="33%" valign="top" style="padding:18px 16px;${last ? "" : `border-right:1px solid ${LINE};`}${F}">
       <div style="font-size:11px;line-height:14px;color:${MUTED};text-transform:uppercase;letter-spacing:1px;font-weight:bold">${label}</div>
-      <div style="padding-top:8px;font-size:26px;line-height:30px;font-weight:bold;color:${INK};white-space:nowrap">${value}</div>
+      <div class="kv" style="padding-top:8px;font-size:26px;line-height:30px;font-weight:bold;color:${INK};white-space:nowrap">${value}</div>
     </td>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LINE};border-top:3px solid #d598aa">
     <tr>${cell("Commandes", String(s.count))}${cell("CA HT", chf(s.ca))}${cell("Panier moyen", s.count ? chf(s.avg) : "—", true)}</tr>
@@ -94,7 +94,7 @@ function weekKpis(s: ReturnType<typeof stats>) {
 
 function monthKpis(s: ReturnType<typeof stats>, monthLabel: string) {
   const item = (label: string, value: string) =>
-    `<td style="padding:0 20px 0 0;${F};font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap">${label}&nbsp; <strong style="color:${INK};font-size:15px">${value}</strong></td>`;
+    `<td class="mi" style="padding:0 20px 0 0;${F};font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap">${label}&nbsp; <strong style="color:${INK};font-size:15px">${value}</strong></td>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f7f4f3">
     <tr><td style="padding:14px 16px">
       <div style="${F};font-size:11px;line-height:14px;color:${PINK};text-transform:uppercase;letter-spacing:1px;font-weight:bold;padding-bottom:8px">Cumul ${monthLabel}</div>
@@ -110,20 +110,21 @@ const sectionTitle = (t: string) =>
 
 function buildRecapHtml(opts: { label: string; from: Date; to: Date; week: OrderRecord[]; month: OrderRecord[]; monthLabel: string; test: boolean }) {
   const { label, from, to, week, month, monthLabel, test } = opts;
-  const th = (t: string, right = false) =>
-    `<th align="${right ? "right" : "left"}" style="padding:9px 10px;${F};font-size:11px;color:${MUTED};text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;background:#f7f4f3;border-bottom:1px solid ${LINE}">${t}</th>`;
-  const td = (t: string, opts: { right?: boolean; muted?: boolean; bold?: boolean } = {}) =>
-    `<td align="${opts.right ? "right" : "left"}" valign="top" style="padding:10px;${F};font-size:13px;line-height:18px;color:${opts.muted ? MUTED : INK};${opts.bold ? "font-weight:bold;" : ""}border-bottom:1px solid ${LINE};${opts.right || opts.muted ? "white-space:nowrap;" : ""}">${t}</td>`;
+  const th = (t: string, right = false, cls = "") =>
+    `<th${cls ? ` class="${cls}"` : ""} align="${right ? "right" : "left"}" style="padding:9px 10px;${F};font-size:11px;color:${MUTED};text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;background:#f7f4f3;border-bottom:1px solid ${LINE}">${t}</th>`;
+  const td = (t: string, opts: { right?: boolean; muted?: boolean; bold?: boolean; cls?: string } = {}) =>
+    `<td${opts.cls ? ` class="${opts.cls}"` : ""} align="${opts.right ? "right" : "left"}" valign="top" style="padding:10px;${F};font-size:13px;line-height:18px;color:${opts.muted ? MUTED : INK};${opts.bold ? "font-weight:bold;" : ""}border-bottom:1px solid ${LINE};${opts.right || opts.muted ? "white-space:nowrap;" : ""}">${t}</td>`;
   const rows = week
     .map((o) =>
-      `<tr>${td(fmtRow(new Date(o.createdAt)), { muted: true })}${td(`<strong>${esc(o.company || o.name)}</strong>`)}${td(esc(`${o.postalCode} ${o.city}`.trim()) || "—")}${td(chf(o.subtotal), { right: true })}</tr>`)
+      `<tr>${td(fmtRow(new Date(o.createdAt)), { muted: true })}${td(`<strong>${esc(o.company || o.name)}</strong>`)}${td(esc(`${o.postalCode} ${o.city}`.trim()) || "—", { cls: "loc" })}${td(chf(o.subtotal), { right: true })}</tr>`)
     .join("");
   const table = week.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
-        <tr>${th("Date")}${th("Client")}${th("Localité")}${th("Montant HT", true)}</tr>
+        <tr>${th("Date")}${th("Client")}${th("Localité", false, "loc")}${th("Montant HT", true)}</tr>
         ${rows}
         <tr>
-          <td colspan="3" style="padding:12px 10px;${F};font-size:13px;font-weight:bold;color:${INK};border-top:2px solid ${INK}">Total semaine</td>
+          <td colspan="2" style="padding:12px 10px;${F};font-size:13px;font-weight:bold;color:${INK};border-top:2px solid ${INK}">Total semaine</td>
+          <td class="loc" style="border-top:2px solid ${INK}"></td>
           <td align="right" style="padding:12px 10px;${F};font-size:13px;font-weight:bold;color:${INK};border-top:2px solid ${INK};white-space:nowrap">${chf(stats(week).ca)}</td>
         </tr>
       </table>`
@@ -132,29 +133,40 @@ function buildRecapHtml(opts: { label: string; from: Date; to: Date; week: Order
   const period = `Du ${fmtDay(from)} 18:00 au ${fmtDay(to)} ${fmtDateTime(to).slice(-5)}`;
 
   return `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview - Cosmétiques | ${label}</title></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview - Cosmétiques | ${label}</title>
+<style>
+  @media only screen and (max-width:600px) {
+    .px { padding-left:18px !important; padding-right:18px !important; }
+    .kc { display:block !important; width:auto !important; border-right:0 !important; border-bottom:1px solid ${LINE} !important; padding:12px 14px !important; }
+    .kv { font-size:22px !important; line-height:26px !important; padding-top:4px !important; }
+    .mi { display:block !important; padding:2px 0 !important; }
+    .period, .loc { display:none !important; }
+    .pm { display:block !important; }
+  }
+</style></head>
 <body style="margin:0;padding:0;background:#f7f4f3">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f4f3">
   <tr><td align="center" style="padding:32px 12px">
     <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#ffffff;border-collapse:collapse">
-      ${test ? `<tr><td style="background:#fff3cd;padding:8px 36px;${F};font-size:12px;font-weight:bold;color:#7a5b00">TEST — cet e-mail n'a été envoyé qu'à Sophie</td></tr>` : ""}
-      <tr><td style="padding:28px 36px 24px;border-bottom:1px solid ${LINE}">
+      ${test ? `<tr><td style="background:#fff3cd;padding:8px 36px;${F};font-size:12px;font-weight:bold;color:#7a5b00" class="px">TEST — cet e-mail n'a été envoyé qu'à Sophie</td></tr>` : ""}
+      <tr><td class="px" style="padding:28px 36px 24px;border-bottom:1px solid ${LINE}">
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>
           <td width="64" valign="middle" style="padding-right:18px"><img src="${LOGO_URL}" width="56" height="56" alt="LPG" style="display:block;border:0;width:56px;height:56px"></td>
           <td valign="middle" style="${F}">
             <div style="font-size:22px;line-height:28px;font-weight:bold;color:${INK}">Overview - Cosmétiques</div>
             <div style="padding-top:3px;font-size:14px;line-height:20px;color:${PINK};font-weight:bold">${label}</div>
+            <div class="pm" style="display:none;padding-top:4px;font-size:12px;line-height:16px;color:${MUTED}">${period}</div>
           </td>
-          <td valign="middle" align="right" style="${F};font-size:12px;line-height:17px;color:${MUTED}">${period.replace(" au ", "<br>au ")}</td>
+          <td class="period" valign="middle" align="right" style="${F};font-size:12px;line-height:17px;color:${MUTED}">${period.replace(" au ", "<br>au ")}</td>
         </tr></table>
       </td></tr>
-      <tr><td style="padding:28px 36px 0;${F};font-size:14px;line-height:21px;color:${INK}">
+      <tr><td class="px" style="padding:28px 36px 0;${F};font-size:14px;line-height:21px;color:${INK}">
         Bonjour Luc,<br>voici les commandes cosmétiques reçues via le bon de commande cette semaine.
       </td></tr>
-      <tr><td style="padding:24px 36px 0">${sectionTitle("Cette semaine")}${weekKpis(stats(week))}</td></tr>
-      <tr><td style="padding:12px 36px 0">${monthKpis(stats(month), monthLabel)}</td></tr>
-      <tr><td style="padding:32px 36px 0">${sectionTitle(`Détail de la semaine (${week.length})`)}${table}</td></tr>
-      <tr><td style="padding:28px 36px 32px;${F};font-size:11px;line-height:16px;color:${MUTED}">
+      <tr><td class="px" style="padding:24px 36px 0">${sectionTitle("Cette semaine")}${weekKpis(stats(week))}</td></tr>
+      <tr><td class="px" style="padding:12px 36px 0">${monthKpis(stats(month), monthLabel)}</td></tr>
+      <tr><td class="px" style="padding:32px 36px 0">${sectionTitle(`Détail de la semaine (${week.length})`)}${table}</td></tr>
+      <tr><td class="px" style="padding:28px 36px 32px;${F};font-size:11px;line-height:16px;color:${MUTED}">
         CA = montant HT des produits, hors frais de port, d'après les bons de commande envoyés (commandes clientes et saisies admin). Région selon le NPA du client, comme pour le reporting cosmétiques.
       </td></tr>
     </table>
