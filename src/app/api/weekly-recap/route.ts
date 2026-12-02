@@ -11,11 +11,12 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const TZ = "Europe/Zurich";
-const CC = ["luc.bourguignon@lpgswitzerland.com", "sophie.hugentobler@lpgswitzerland.com"];
+const TO = "luc.bourguignon@lpgswitzerland.com";
+const ALWAYS_CC = "sophie.hugentobler@lpgswitzerland.com";
 const TEST_TO = "sophie.hugentobler@lpgswitzerland.com";
-const REGIONS: { region: Region; label: string; to: string; firstName: string }[] = [
-  { region: "FR", label: "Suisse romande", to: "nathalie.madaire@lpgswitzerland.com", firstName: "Nathalie" },
-  { region: "DE", label: "Suisse alémanique", to: "sahondra.ralaison@lpgswitzerland.com", firstName: "Sahondra" },
+const REGIONS: { region: Region; label: string; commerciale: string }[] = [
+  { region: "FR", label: "Suisse romande", commerciale: "nathalie.madaire@lpgswitzerland.com" },
+  { region: "DE", label: "Suisse alémanique", commerciale: "sahondra.ralaison@lpgswitzerland.com" },
 ];
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
@@ -61,6 +62,10 @@ function stats(orders: OrderRecord[]) {
 }
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
+function isTestOrder(o: OrderRecord) {
+  return /test/i.test(`${o.company} ${o.name} ${o.city}`);
+}
+
 // ── Email ─────────────────────────────────────────────────────────────
 function kpiRow(s: ReturnType<typeof stats>) {
   const cell = (label: string, value: string) => `
@@ -73,8 +78,8 @@ function kpiRow(s: ReturnType<typeof stats>) {
   </table>`;
 }
 
-function buildRecapHtml(opts: { label: string; firstName: string; from: Date; to: Date; week: OrderRecord[]; month: OrderRecord[]; monthLabel: string; test: boolean }) {
-  const { label, firstName, from, to, week, month, monthLabel, test } = opts;
+function buildRecapHtml(opts: { label: string; from: Date; to: Date; week: OrderRecord[]; month: OrderRecord[]; monthLabel: string; test: boolean }) {
+  const { label, from, to, week, month, monthLabel, test } = opts;
   const th = (t: string, right = false) => `<th style="padding:7px 8px;font-size:11px;color:#2d2020;background:#ede6e3;border:1px solid #ded5d1;text-align:${right ? "right" : "left"};font-family:Arial,sans-serif">${t}</th>`;
   const td = (t: string, right = false) => `<td style="padding:6px 8px;font-size:12px;color:#2d2020;border:1px solid #ded5d1;text-align:${right ? "right" : "left"};white-space:${right ? "nowrap" : "normal"};font-family:Arial,sans-serif">${t}</td>`;
   const rows = week
@@ -98,7 +103,7 @@ function buildRecapHtml(opts: { label: string; firstName: string; from: Date; to
       <p style="margin:6px 0 0;color:rgba(255,255,255,0.9);font-size:13px">Du ${fmtDay(from)} 18:00 au ${fmtDay(to)} ${fmtDateTime(to).slice(-5)}</p>
     </div>
     <div style="padding:24px 32px">
-      <p style="margin:0 0 18px;font-size:14px;color:#2d2020">Bonjour ${firstName},<br>voici les commandes reçues via le bon de commande cette semaine.</p>
+      <p style="margin:0 0 18px;font-size:14px;color:#2d2020">Bonjour Luc,<br>voici les commandes reçues via le bon de commande cette semaine.</p>
 
       <p style="margin:0 0 10px;font-size:12px;color:#bf7585;font-weight:700;letter-spacing:1px;text-transform:uppercase">Cette semaine</p>
       ${kpiRow(stats(week))}
@@ -133,7 +138,8 @@ export async function GET(req: NextRequest) {
   const from = previousThursday18(now);
   const monthStart = zurichToUtc(zn.y, zn.m, 1);
   const monthLabel = `${MONTHS[zn.m - 1]} ${zn.y}`;
-  const orders = await listOrders(from < monthStart ? from : monthStart, now);
+  // Orders mentioning "test" (company, name, city) are ignored
+  const orders = (await listOrders(from < monthStart ? from : monthStart, now)).filter((o) => !isTestOrder(o));
 
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) return NextResponse.json({ error: "RESEND_API_KEY manquante" }, { status: 500 });
@@ -142,15 +148,15 @@ export async function GET(req: NextRequest) {
   for (const r of REGIONS) {
     const week = orders.filter((o) => o.region === r.region && new Date(o.createdAt) >= from);
     const month = orders.filter((o) => o.region === r.region && new Date(o.createdAt) >= monthStart);
-    const html = buildRecapHtml({ label: r.label, firstName: r.firstName, from, to: now, week, month, monthLabel, test });
+    const html = buildRecapHtml({ label: r.label, from, to: now, week, month, monthLabel, test });
     const subject = `${test ? "[TEST] " : ""}Récap commandes ${r.label} — ${fmtDay(from)} au ${fmtDay(now)}`;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: "LPG Switzerland <commandes@lpgswitzerland.com>",
-        to: [test ? TEST_TO : r.to],
-        ...(test ? {} : { cc: CC }),
+        to: [test ? TEST_TO : TO],
+        ...(test ? {} : { cc: [r.commerciale, ALWAYS_CC] }),
         subject,
         html,
       }),

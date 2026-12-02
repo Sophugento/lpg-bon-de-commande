@@ -405,8 +405,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Keep a record for the weekly recap (never blocks the order)
-  await saveOrder({
+  // Keep a record for the weekly recap (never blocks the order). Orders mentioning "test" are not recorded.
+  const isTest = /test/i.test([contact.company, contact.firstName, contact.lastName, contact.city, contact.notes].join(" "));
+  if (!isTest) await saveOrder({
     createdAt: new Date().toISOString(),
     company: contact.company.trim(),
     name: `${contact.firstName} ${contact.lastName}`.trim(),
