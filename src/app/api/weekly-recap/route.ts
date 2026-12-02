@@ -2,6 +2,7 @@
 // one email per region, plus the running total for the current month.
 // Called by the Vercel cron (see vercel.json) — protected by CRON_SECRET.
 //   ?test=1  → sends both emails to the test address only, subject prefixed with [TEST]
+//   ?preview=FR|DE → returns the email HTML, sends nothing
 //   ?force=1 → skips the "is it Thursday 18:00 in Zurich?" check
 import { NextRequest, NextResponse } from "next/server";
 import { listOrders, OrderRecord } from "@/lib/orderStore";
@@ -67,56 +68,99 @@ function isTestOrder(o: OrderRecord) {
 }
 
 // ── Email ─────────────────────────────────────────────────────────────
-function kpiRow(s: ReturnType<typeof stats>) {
-  const cell = (label: string, value: string) => `
-    <td style="width:33%;padding:14px 10px;background:#f7f4f3;border-radius:10px;text-align:center;font-family:Arial,sans-serif">
-      <div style="font-size:11px;color:#8a7a74;text-transform:uppercase;letter-spacing:0.5px;font-weight:700">${label}</div>
-      <div style="margin-top:6px;font-size:20px;font-weight:700;color:#2d2020">${value}</div>
+const LOGO_URL = "https://lpg-bon-de-commande.vercel.app/lpg-mail-logo.png";
+const F = "font-family:Arial,Helvetica,sans-serif";
+const INK = "#2d2020";
+const MUTED = "#8a7a74";
+const LINE = "#ece4e1";
+const PINK = "#bf7585";
+
+const fmtRow = (d: Date) => {
+  const day = new Intl.DateTimeFormat("fr-CH", { timeZone: TZ, weekday: "short", day: "2-digit", month: "2-digit" }).format(d);
+  const time = new Intl.DateTimeFormat("fr-CH", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(d);
+  return `${day} · ${time}`;
+};
+
+function weekKpis(s: ReturnType<typeof stats>) {
+  const cell = (label: string, value: string, last = false) => `
+    <td width="33%" valign="top" style="padding:18px 16px;${last ? "" : `border-right:1px solid ${LINE};`}${F}">
+      <div style="font-size:11px;line-height:14px;color:${MUTED};text-transform:uppercase;letter-spacing:1px;font-weight:bold">${label}</div>
+      <div style="padding-top:8px;font-size:26px;line-height:30px;font-weight:bold;color:${INK};white-space:nowrap">${value}</div>
     </td>`;
-  return `<table role="presentation" style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:0 -8px">
-    <tr>${cell("Commandes", String(s.count))}${cell("CA HT", chf(s.ca))}${cell("Panier moyen", s.count ? chf(s.avg) : "—")}</tr>
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${LINE};border-top:3px solid #d598aa">
+    <tr>${cell("Commandes", String(s.count))}${cell("CA HT", chf(s.ca))}${cell("Panier moyen", s.count ? chf(s.avg) : "—", true)}</tr>
   </table>`;
 }
 
+function monthKpis(s: ReturnType<typeof stats>, monthLabel: string) {
+  const item = (label: string, value: string) =>
+    `<td style="padding:0 20px 0 0;${F};font-size:13px;line-height:18px;color:${MUTED};white-space:nowrap">${label}&nbsp; <strong style="color:${INK};font-size:15px">${value}</strong></td>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#f7f4f3">
+    <tr><td style="padding:14px 16px">
+      <div style="${F};font-size:11px;line-height:14px;color:${PINK};text-transform:uppercase;letter-spacing:1px;font-weight:bold;padding-bottom:8px">Cumul ${monthLabel}</div>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>
+        ${item("Commandes", String(s.count))}${item("CA HT", chf(s.ca))}${item("Panier moyen", s.count ? chf(s.avg) : "—")}
+      </tr></table>
+    </td></tr>
+  </table>`;
+}
+
+const sectionTitle = (t: string) =>
+  `<div style="${F};font-size:11px;line-height:14px;color:${PINK};text-transform:uppercase;letter-spacing:1px;font-weight:bold;padding:0 0 10px">${t}</div>`;
+
 function buildRecapHtml(opts: { label: string; from: Date; to: Date; week: OrderRecord[]; month: OrderRecord[]; monthLabel: string; test: boolean }) {
   const { label, from, to, week, month, monthLabel, test } = opts;
-  const th = (t: string, right = false) => `<th style="padding:7px 8px;font-size:11px;color:#2d2020;background:#ede6e3;border:1px solid #ded5d1;text-align:${right ? "right" : "left"};font-family:Arial,sans-serif">${t}</th>`;
-  const td = (t: string, right = false) => `<td style="padding:6px 8px;font-size:12px;color:#2d2020;border:1px solid #ded5d1;text-align:${right ? "right" : "left"};white-space:${right ? "nowrap" : "normal"};font-family:Arial,sans-serif">${t}</td>`;
+  const th = (t: string, right = false) =>
+    `<th align="${right ? "right" : "left"}" style="padding:9px 10px;${F};font-size:11px;color:${MUTED};text-transform:uppercase;letter-spacing:0.5px;font-weight:bold;background:#f7f4f3;border-bottom:1px solid ${LINE}">${t}</th>`;
+  const td = (t: string, opts: { right?: boolean; muted?: boolean; bold?: boolean } = {}) =>
+    `<td align="${opts.right ? "right" : "left"}" valign="top" style="padding:10px;${F};font-size:13px;line-height:18px;color:${opts.muted ? MUTED : INK};${opts.bold ? "font-weight:bold;" : ""}border-bottom:1px solid ${LINE};${opts.right || opts.muted ? "white-space:nowrap;" : ""}">${t}</td>`;
   const rows = week
-    .map((o) => `<tr>${td(fmtDateTime(new Date(o.createdAt)))}${td(esc(o.company || o.name))}${td(esc(`${o.postalCode} ${o.city}`.trim()))}${td(chf(o.subtotal), true)}</tr>`)
+    .map((o) =>
+      `<tr>${td(fmtRow(new Date(o.createdAt)), { muted: true })}${td(`<strong>${esc(o.company || o.name)}</strong>`)}${td(esc(`${o.postalCode} ${o.city}`.trim()) || "—")}${td(chf(o.subtotal), { right: true })}</tr>`)
     .join("");
   const table = week.length
-    ? `<table style="width:100%;border-collapse:collapse;margin-top:10px">
-        <tr>${th("Date")}${th("Client")}${th("NPA / Localité")}${th("Montant HT", true)}</tr>
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+        <tr>${th("Date")}${th("Client")}${th("Localité")}${th("Montant HT", true)}</tr>
         ${rows}
-        <tr>${td("<strong>Total</strong>")}${td("")}${td("")}${td(`<strong>${chf(stats(week).ca)}</strong>`, true)}</tr>
+        <tr>
+          <td colspan="3" style="padding:12px 10px;${F};font-size:13px;font-weight:bold;color:${INK};border-top:2px solid ${INK}">Total semaine</td>
+          <td align="right" style="padding:12px 10px;${F};font-size:13px;font-weight:bold;color:${INK};border-top:2px solid ${INK};white-space:nowrap">${chf(stats(week).ca)}</td>
+        </tr>
       </table>`
-    : `<p style="font-size:13px;color:#8a7a74;font-style:italic;font-family:Arial,sans-serif">Aucune commande cette semaine.</p>`;
+    : `<p style="margin:0;padding:16px;${F};font-size:13px;color:${MUTED};font-style:italic;background:#f7f4f3">Aucune commande cette semaine.</p>`;
+
+  const period = `Du ${fmtDay(from)} 18:00 au ${fmtDay(to)} ${fmtDateTime(to).slice(-5)}`;
 
   return `<!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"></head>
-<body style="margin:0;padding:0;background:#f7f4f3;font-family:Arial,sans-serif">
-  <div style="max-width:640px;margin:24px auto;background:white;border-radius:16px;overflow:hidden;box-shadow:0 2px 16px rgba(0,0,0,0.08)">
-    ${test ? `<div style="background:#fff3cd;color:#7a5b00;padding:8px 32px;font-size:12px;font-weight:700">TEST — cet e-mail n'a été envoyé qu'à Sophie</div>` : ""}
-    <div style="background:linear-gradient(135deg,#d598aa,#c47d94);padding:24px 32px">
-      <h1 style="margin:0;color:white;font-size:21px;font-weight:700">Récap des commandes — ${label}</h1>
-      <p style="margin:6px 0 0;color:rgba(255,255,255,0.9);font-size:13px">Du ${fmtDay(from)} 18:00 au ${fmtDay(to)} ${fmtDateTime(to).slice(-5)}</p>
-    </div>
-    <div style="padding:24px 32px">
-      <p style="margin:0 0 18px;font-size:14px;color:#2d2020">Bonjour Luc,<br>voici les commandes reçues via le bon de commande cette semaine.</p>
-
-      <p style="margin:0 0 10px;font-size:12px;color:#bf7585;font-weight:700;letter-spacing:1px;text-transform:uppercase">Cette semaine</p>
-      ${kpiRow(stats(week))}
-
-      <p style="margin:26px 0 10px;font-size:12px;color:#bf7585;font-weight:700;letter-spacing:1px;text-transform:uppercase">Cumul ${monthLabel}</p>
-      ${kpiRow(stats(month))}
-
-      <p style="margin:26px 0 0;font-size:12px;color:#bf7585;font-weight:700;letter-spacing:1px;text-transform:uppercase">Détail de la semaine</p>
-      ${table}
-
-      <p style="margin:24px 0 0;font-size:11px;color:#8a7a74;line-height:1.5">CA = montant HT des produits, hors frais de port, d'après les bons de commande envoyés (commandes clientes et saisies admin). Région selon le NPA du client, comme pour le reporting cosmétiques.</p>
-    </div>
-  </div>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Overview - Cosmétiques | ${label}</title></head>
+<body style="margin:0;padding:0;background:#f7f4f3">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f4f3">
+  <tr><td align="center" style="padding:32px 12px">
+    <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:#ffffff;border-collapse:collapse">
+      ${test ? `<tr><td style="background:#fff3cd;padding:8px 36px;${F};font-size:12px;font-weight:bold;color:#7a5b00">TEST — cet e-mail n'a été envoyé qu'à Sophie</td></tr>` : ""}
+      <tr><td style="padding:28px 36px 24px;border-bottom:1px solid ${LINE}">
+        <table role="presentation" cellpadding="0" cellspacing="0" width="100%"><tr>
+          <td width="64" valign="middle" style="padding-right:18px"><img src="${LOGO_URL}" width="56" height="56" alt="LPG" style="display:block;border:0;width:56px;height:56px"></td>
+          <td valign="middle" style="${F}">
+            <div style="font-size:22px;line-height:28px;font-weight:bold;color:${INK}">Overview - Cosmétiques</div>
+            <div style="padding-top:3px;font-size:14px;line-height:20px;color:${PINK};font-weight:bold">${label}</div>
+          </td>
+          <td valign="middle" align="right" style="${F};font-size:12px;line-height:17px;color:${MUTED}">${period.replace(" au ", "<br>au ")}</td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="padding:28px 36px 0;${F};font-size:14px;line-height:21px;color:${INK}">
+        Bonjour Luc,<br>voici les commandes cosmétiques reçues via le bon de commande cette semaine.
+      </td></tr>
+      <tr><td style="padding:24px 36px 0">${sectionTitle("Cette semaine")}${weekKpis(stats(week))}</td></tr>
+      <tr><td style="padding:12px 36px 0">${monthKpis(stats(month), monthLabel)}</td></tr>
+      <tr><td style="padding:32px 36px 0">${sectionTitle(`Détail de la semaine (${week.length})`)}${table}</td></tr>
+      <tr><td style="padding:28px 36px 32px;${F};font-size:11px;line-height:16px;color:${MUTED}">
+        CA = montant HT des produits, hors frais de port, d'après les bons de commande envoyés (commandes clientes et saisies admin). Région selon le NPA du client, comme pour le reporting cosmétiques.
+      </td></tr>
+    </table>
+    <div style="${F};font-size:11px;color:${MUTED};padding-top:14px">LPG · Gland</div>
+  </td></tr>
+</table>
 </body></html>`;
 }
 
@@ -126,7 +170,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Non autorisé" }, { status: 401 });
   }
   const test = req.nextUrl.searchParams.get("test") === "1";
-  const force = test || req.nextUrl.searchParams.get("force") === "1";
+  const preview = req.nextUrl.searchParams.get("preview"); // "FR" or "DE": returns the HTML, sends nothing
+  const force = test || !!preview || req.nextUrl.searchParams.get("force") === "1";
   const now = new Date();
   const zn = zurichParts(now);
 
@@ -149,7 +194,9 @@ export async function GET(req: NextRequest) {
     const week = orders.filter((o) => o.region === r.region && new Date(o.createdAt) >= from);
     const month = orders.filter((o) => o.region === r.region && new Date(o.createdAt) >= monthStart);
     const html = buildRecapHtml({ label: r.label, from, to: now, week, month, monthLabel, test });
-    const subject = `${test ? "[TEST] " : ""}Récap commandes ${r.label} — ${fmtDay(from)} au ${fmtDay(now)}`;
+    if (preview && preview !== r.region) continue;
+    if (preview) return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    const subject = `${test ? "[TEST] " : ""}Overview - Cosmétiques | ${r.label}`;
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
