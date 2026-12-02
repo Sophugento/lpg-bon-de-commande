@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { saveOrder } from "@/lib/orderStore";
+import { regionFor } from "@/lib/region";
 
 interface OrderLine {
   ref: string;
@@ -402,6 +404,24 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+
+  // Keep a record for the weekly recap (never blocks the order)
+  await saveOrder({
+    createdAt: new Date().toISOString(),
+    company: contact.company.trim(),
+    name: `${contact.firstName} ${contact.lastName}`.trim(),
+    postalCode: contact.postalCode.trim(),
+    city: contact.city.trim(),
+    lang,
+    region: regionFor(contact.postalCode, lang),
+    commerciale: salesEmail,
+    admin: !!isAdmin,
+    subtotal: payload.subtotal,
+    shipping: payload.shipping,
+    totalHT: payload.total,
+    totalTTC: payload.totalTTC,
+    source: "app",
+  }).catch((e) => console.error("saveOrder failed:", e));
 
   // Confirmation email to the customer (only if email is provided)
   if (contact.email) {
