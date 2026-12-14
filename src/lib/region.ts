@@ -1,5 +1,5 @@
 // Postal code → region, same rules as the cosmetics reporting (winbiz-report/data/postal-codes-regions.csv)
-// FR = Suisse romande, DE = Suisse alémanique. Most specific range wins (e.g. Bienne = DE).
+// FR = Suisse romande + Tessin (cosmétiques, décision Soso 2026-12-14), DE = Suisse alémanique. Most specific range wins (e.g. Bienne = DE).
 export type Region = "FR" | "DE";
 
 const RANGES: [number, number, Region][] = [
@@ -59,11 +59,11 @@ const RANGES: [number, number, Region][] = [
   [6100, 6299, "DE"],
   [6300, 6399, "DE"],
   [6400, 6499, "DE"],
-  [6500, 6599, "DE"],
-  [6600, 6699, "DE"],
-  [6700, 6799, "DE"],
-  [6800, 6899, "DE"],
-  [6900, 6999, "DE"],
+  [6500, 6599, "FR"],
+  [6600, 6699, "FR"],
+  [6700, 6799, "FR"],
+  [6800, 6899, "FR"],
+  [6900, 6999, "FR"],
   [7000, 7099, "DE"],
   [7100, 7299, "DE"],
   [7300, 7499, "DE"],
