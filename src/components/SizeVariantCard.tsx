@@ -118,6 +118,7 @@ export default function SizeVariantCard({
                         <QuantitySelector
                           value={freeQuantities?.[p.ref] || 0}
                           onChange={(v) => onFreeQtyChange?.(p.ref, v)}
+                          disabled={p.status === "indisponible" || p.status === "rupture de stock"}
                         />
                       </div>
                     </div>

@@ -133,7 +133,7 @@ export default function ProductPairCard({ products, quantities, onChange, t, lan
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-semibold w-12" style={{ color: "#d598aa" }}>Offert</span>
-                    <QuantitySelector value={freeQuantities?.[revente.ref] || 0} onChange={(v) => onFreeQtyChange?.(revente.ref, v)} />
+                    <QuantitySelector value={freeQuantities?.[revente.ref] || 0} onChange={(v) => onFreeQtyChange?.(revente.ref, v)} disabled={revente.status === "indisponible" || revente.status === "rupture de stock"} />
                   </div>
                   {reventeQty > 0 && (
                     <p className="text-xs font-semibold" style={{ color: "#d598aa" }}>
@@ -215,7 +215,7 @@ export default function ProductPairCard({ products, quantities, onChange, t, lan
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] font-semibold w-12" style={{ color: "#d598aa" }}>Offert</span>
-                      <QuantitySelector value={freeQuantities?.[prod.ref] || 0} onChange={(v) => onFreeQtyChange?.(prod.ref, v)} />
+                      <QuantitySelector value={freeQuantities?.[prod.ref] || 0} onChange={(v) => onFreeQtyChange?.(prod.ref, v)} disabled={prod.status === "indisponible" || prod.status === "rupture de stock"} />
                     </div>
                     {qty > 0 && (
                       <p className="text-xs font-semibold" style={{ color: "#bba8a1" }}>
@@ -252,6 +252,7 @@ export default function ProductPairCard({ products, quantities, onChange, t, lan
               <QuantitySelector
                 value={quantities[products[0].ref] || 0}
                 onChange={(v) => onChange(products[0].ref, v)}
+                disabled={products[0].status === "indisponible" || products[0].status === "rupture de stock"}
               />
             </div>
           )}
